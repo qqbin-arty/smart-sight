@@ -6,6 +6,16 @@
 
 ---
 
+## Оригинальный проект и благодарности
+
+Проект является возрождением и глубокой переработкой классической модификации **Advanced Aiming System** (и библиотеки **X-Mod Library**) под современный клиент «Мир танков».
+
+- Оригинальный автор: **`GPCracker`** (исправления: **`Tempora`**), WoT `1.0.0.1` (2018)
+- Оригинальный репозиторий мода: [github.com/GPCracker/AdvancedAimingSystem](https://github.com/GPCracker/AdvancedAimingSystem)
+- Оригинальный репозиторий библиотеки: [github.com/GPCracker/XModLib](https://github.com/GPCracker/XModLib)
+
+---
+
 ## Зачем нужен мод и как это работает
 
 ### Проблема стандартного дальномера («перелёты»)
@@ -118,17 +128,5 @@ python3 tools/build_mtmod.py --release-zip --client-version 1.47.0.0
 ## Документация
 
 - [docs/config.md](docs/config.md) — подробный справочник по `config.json`, цветам HUD, макросам и горячим клавишам.
-- [docs/development.md](docs/development.md) — подробное руководство разработчика на Linux (структура модулей, декомпиляция скриптов клиента, `.env`, деплой в `res_mods/` и отладка).
+- [docs/development.md](docs/development.md) — руководство для разработчиков и AI-агентов (окружение Linux, обновление под патчи, отладка с `F10`, тесты и сборка релиза `.mtmod`).
 - [docs/roadmap.md](docs/roadmap.md) — текущий статус, планы дальнейшего развития и цикл адаптации под новые патчи игры.
-- [docs/release.md](docs/release.md) — инструкция по сборке `.mtmod` и релизного архива.
-
----
-
-## Оригинальный проект и благодарности
-
-Проект является возрождением и глубокой переработкой классической модификации **Advanced Aiming System** (и библиотеки **X-Mod Library**) под современный клиент «Мир танков».
-
-- Оригинальный автор: **`GPCracker`** (исправления: **`Tempora`**), WoT `1.0.0.1` (2018)
-- Оригинальный репозиторий мода: [github.com/GPCracker/AdvancedAimingSystem](https://github.com/GPCracker/AdvancedAimingSystem)
-- Оригинальный репозиторий библиотеки: [github.com/GPCracker/XModLib](https://github.com/GPCracker/XModLib)
-- Официальная тема оригинала: [koreanrandom.com/forum/topic/16559-/](https://koreanrandom.com/forum/topic/16559-/)
