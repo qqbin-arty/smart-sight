@@ -8,6 +8,7 @@ import os
 import sys
 
 DEFAULT_CONFIG = {
+    'debug': False,
     'arcade': {
         'enabled': True,
         'fixGunMarker': True,
@@ -152,8 +153,6 @@ DEFAULT_CONFIG = {
     },
     'notifications': {
         'enabled': True,
-        'showTargetLock': True,
-        'showManualLock': True,
     },
     'hotkeys': {
         'toggleHud': 'KEY_F6',

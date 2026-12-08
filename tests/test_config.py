@@ -37,6 +37,7 @@ class ConfigSettingsTestCase(unittest.TestCase):
             f.write(u'{"strategic": {"heightMultiplier": 0.75}}\n')
 
         cfg, _ = load_config(cfg_path)
+        self.assertFalse(cfg['debug'])
         self.assertAlmostEqual(cfg['strategic']['heightMultiplier'], 0.75, places=5)
         self.assertTrue(cfg['strategic']['ignoreVehicles'])
         self.assertAlmostEqual(cfg['strategic']['maxTargetOffset'], 45.0, places=5)
@@ -96,6 +97,28 @@ class ConfigSettingsTestCase(unittest.TestCase):
 
         reloaded, _ = load_config(cfg_path)
         self.assertAlmostEqual(reloaded['strategic']['heightMultiplier'], 0.8, places=5)
+
+    def test_debug_flag_controls_loader_debug_log(self):
+        import StringIO
+        import smart_sight.core.loader as loader
+
+        orig_cfg = loader._config
+        orig_stdout = sys.stdout
+        try:
+            buf = StringIO.StringIO()
+            sys.stdout = buf
+
+            loader._config = {'debug': False}
+            loader.debug_log('hidden message')
+            self.assertEqual(buf.getvalue(), '')
+
+            loader._config = {'debug': True}
+            loader.debug_log(u'visible сообщение')
+            out = buf.getvalue()
+            self.assertIn('[SmartSight] [DEBUG] visible ', out)
+        finally:
+            sys.stdout = orig_stdout
+            loader._config = orig_cfg
 
 
 if __name__ == '__main__':

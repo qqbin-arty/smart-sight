@@ -47,7 +47,10 @@ def is_enemy_vehicle(vehicle_id, entity=None):
                 if ctx is not None:
                     return bool(ctx.isEnemy(vehicle_id))
             if entity is not None and hasattr(entity, 'publicInfo') and hasattr(player, 'team'):
-                return entity.publicInfo.get('team') != player.team
+                pub = entity.publicInfo
+                team = pub['team'] if hasattr(pub, '__getitem__') else getattr(pub, 'team', None)
+                if team is not None:
+                    return team != player.team
     except Exception:
         pass
     return False

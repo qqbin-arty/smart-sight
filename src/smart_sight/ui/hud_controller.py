@@ -99,7 +99,7 @@ class BattleHudController(object):
         return self._drag_panel_key is not None
 
     def _canonical_mode(self, mode_key):
-        if mode_key in ('arty', 'only_arty'):
+        if mode_key in ('arty', 'only_arty', 'assault'):
             return 'arty'
         return mode_key
 

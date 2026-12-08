@@ -70,7 +70,7 @@ python3 tools/deploy_dev.py            # --compile-only без клиента; -
    ```bash
    tail -f "$TANKI_GAME_DIR/python.log" | grep --line-buffered SmartSight
    ```
-   *(Реплей — для быстрой проверки загрузки и отсутствия `Traceback`; тренировочная комната — для живого наведения и плавности.)*
+   *(По умолчанию в `python.log` выводятся только ошибки/криты. Для подробной диагностики переключений режимов, хуков и захвата цели временно включите `"debug": true` в `mods/configs/SmartSight/config.json` и нажмите `F10`. Реплей — для быстрой проверки загрузки и отсутствия `Traceback`; тренировочная комната — для живого наведения и плавности.)*
 
 ### В. Сборка и выпуск релиза (`.mtmod` + `.zip`)
 
@@ -93,7 +93,7 @@ python3 tools/deploy_dev.py            # --compile-only без клиента; -
           "$TANKI_GAME_DIR/res_mods/<ver>/scripts/client/smart_sight"
    python3 tools/build_mtmod.py --install
    ```
-   Запустите реплей/бой, проверьте `[SmartSight] Loaded Smart Sight v<ver>.` и `0` ошибок в `python.log`.
+   Запустите реплей/бой, проверьте отсутствие ошибок `[SmartSight]` в `python.log`.
 4. **Публикация:**
    ```bash
    git add -A && git commit -m "Release v<ver>"

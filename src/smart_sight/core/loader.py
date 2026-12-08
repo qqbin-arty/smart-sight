@@ -40,7 +40,7 @@ _hud_controller = None
 _advanced_arty = None
 _gun_marker_fix = None
 
-_SPG_MODES = ('strategic', 'arty', 'only_arty')
+_SPG_MODES = ('strategic', 'arty', 'only_arty', 'assault')
 _AIM_MODES = ('arcade', 'sniper')
 
 
@@ -49,6 +49,19 @@ def log(msg):
         msg = msg.encode('utf-8')
     sys.stdout.write('[SmartSight] %s\n' % msg)
     sys.stdout.flush()
+
+
+def _is_debug_enabled():
+    return bool(_config is not None and _config.get('debug', False))
+
+
+def debug_log(msg):
+    if not _is_debug_enabled():
+        return
+    if isinstance(msg, unicode):
+        log(u'[DEBUG] %s' % msg)
+    else:
+        log('[DEBUG] %s' % msg)
 
 
 def _notify(text, color='green', key=None, battle_only=False):
@@ -66,7 +79,7 @@ def _get_active_correction():
         return _sniper_correction
     if _active_mode == 'strategic':
         return _spg_correction
-    if _active_mode in ('arty', 'only_arty'):
+    if _active_mode in ('arty', 'only_arty', 'assault'):
         return _arty_correction
     return _spg_correction
 
@@ -74,7 +87,7 @@ def _get_active_correction():
 def _get_mode_config_section(mode_key):
     if _config is None:
         return None
-    if mode_key in ('arty', 'only_arty'):
+    if mode_key in ('arty', 'only_arty', 'assault'):
         return _config.get('arty')
     return _config.get(mode_key)
 
@@ -150,44 +163,25 @@ def _is_battle_gui_visible():
     return True
 
 
-def _emit_scanner_event(target_info, event):
-    if _config is None or not _config['notifications'].get('showTargetLock', True):
-        return
-    if event == 'locked' and target_info is not None:
-        name_u = to_unicode(target_info.short_name)
-        if _active_mode in _SPG_MODES:
-            corr = _get_active_correction()
-            eff_offset = corr.get_effective_height_offset(target_info) if corr is not None else 0.0
-            log(u'[%s] Locked target %s (id=%s, height=%.2fm, offset=+%.2fm)' % (
-                _active_mode, name_u, target_info.vehicle_id, target_info.height, eff_offset
-            ))
-            _notify(
-                u'SmartSight: Цель %s (h=%.2fм -> +%.2fм)' % (name_u, target_info.height, eff_offset),
-                color='green',
-                key='ss_target',
-                battle_only=True
-            )
-        else:
-            log(u'[%s] Locked target %s (id=%s)' % (
-                _active_mode or 'scan', name_u, target_info.vehicle_id
-            ))
-            _notify(
-                u'SmartSight: Цель %s' % name_u,
-                color='green',
-                key='ss_target',
-                battle_only=True
-            )
-    elif event in ('expired', 'dead'):
-        log('[%s] Target unlocked (%s).' % (_active_mode or 'scan', event))
-        _notify(u'SmartSight: Цель сброшена', color='yellow', key='ss_target', battle_only=True)
-
-
 def _on_scan_tick():
     if _target_scanner is None or _active_mode is None:
         return
     target_info, event = _target_scanner.update()
-    if event is not None:
-        _emit_scanner_event(target_info, event)
+    if event is not None and _is_debug_enabled():
+        if event == 'locked' and target_info is not None:
+            name_u = to_unicode(target_info.short_name)
+            if _active_mode in _SPG_MODES:
+                corr = _get_active_correction()
+                eff_offset = corr.get_effective_height_offset(target_info) if corr is not None else 0.0
+                debug_log(u'[%s] Locked target %s (id=%s, height=%.2fm, offset=+%.2fm)' % (
+                    _active_mode, name_u, target_info.vehicle_id, target_info.height, eff_offset
+                ))
+            else:
+                debug_log(u'[%s] Locked target %s (id=%s)' % (
+                    _active_mode or 'scan', name_u, target_info.vehicle_id
+                ))
+        elif event in ('expired', 'dead'):
+            debug_log('[%s] Target unlocked (%s).' % (_active_mode or 'scan', event))
 
 
 def _gun_marker_context_provider():
@@ -325,7 +319,7 @@ def _init_components_from_config():
     def _on_hud_position_saved(panel_key, mode, pos):
         save_config(_config, _config_path)
         msg = u'SmartSight: Панель %s сохранена (%.2f, %.2f)' % (panel_key, pos[0], pos[1])
-        log(msg)
+        debug_log(msg)
         _notify(msg, color='green', key='ss_hud_pos', battle_only=True)
 
     _hud_controller = BattleHudController(
@@ -342,13 +336,13 @@ def _init_components_from_config():
     _advanced_arty = AdvancedArtyPlugin(
         config=_config['plugins']['advancedArty'],
         hooks=_hooks,
-        log_fn=log,
+        log_fn=debug_log,
         notify_fn=_notify
     )
     _gun_marker_fix = GunMarkerFixPlugin(
         hooks=_hooks,
         context_provider=_gun_marker_context_provider,
-        log_fn=log
+        log_fn=debug_log
     )
 
 
@@ -372,7 +366,7 @@ def _reload_modules():
 
 
 def reload_mod():
-    log('Hot-reload triggered...')
+    debug_log('Hot-reload triggered...')
     try:
         fini()
         vfs_skipped = _reload_modules()
@@ -383,9 +377,9 @@ def reload_mod():
             vfs_skipped = True
         loader_mod.init()
         if vfs_skipped:
-            log('Reloaded config and hooks from package archive (.mtmod).')
+            loader_mod.debug_log('Reloaded config and hooks from package archive (.mtmod).')
         else:
-            log('Hot-reload completed successfully.')
+            loader_mod.debug_log('Hot-reload completed successfully.')
         loader_mod._notify('SmartSight: Hot-reload OK', color='yellow', key='ss_reload')
     except Exception:
         log('Hot-reload failed:\n%s' % traceback.format_exc())
@@ -396,38 +390,25 @@ def _install_spg_mode_hooks(mode_cls, mode_key, label, correction):
 
     def on_enable(self, *args, **kwargs):
         global _active_mode, _active_ctrl
+        if not getattr(self, 'isEnabled', True):
+            return
         _active_mode = mode_key
         _active_ctrl = self
         if _scan_loop is not None:
             _scan_loop.start()
         if _hud_controller is not None:
             _hud_controller.start()
-        state = 'ON' if correction.enabled else 'OFF'
-        if mode_key in ('arty', 'only_arty') and _advanced_arty is not None:
-            ortho_state = 'ON' if _advanced_arty.is_orthogonal_active() else 'OFF'
-            log('Entered %s (AimCorrection=%s, target=%s, ortho=%s, h*%.2f).' % (
-                label, state, correction.target_enabled, ortho_state, correction.height_multiplier
-            ))
-            _notify(
-                u'SmartSight %s: Орто %s (P вкл/выкл, J/L высота)' % (
-                    mode_key.upper(), ortho_state
-                ),
-                color='green' if _advanced_arty.is_orthogonal_active() else 'yellow',
-                key='ss_strategic',
-                battle_only=True
-            )
-        else:
-            log('Entered %s (AimCorrection=%s, h*%.2f).' % (
-                label, state, correction.height_multiplier
-            ))
-            _notify(
-                u'SmartSight %s: %s (x%.2f, F9 вкл/выкл, J/L высота)' % (
-                    mode_key.upper(), state, correction.height_multiplier
-                ),
-                color='green' if correction.enabled else 'red',
-                key='ss_strategic',
-                battle_only=True
-            )
+        if _is_debug_enabled():
+            state = 'ON' if correction.enabled else 'OFF'
+            if mode_key in ('arty', 'only_arty') and _advanced_arty is not None:
+                ortho_state = 'ON' if _advanced_arty.is_orthogonal_active() else 'OFF'
+                debug_log('Entered %s (AimCorrection=%s, target=%s, ortho=%s, h*%.2f).' % (
+                    label, state, correction.target_enabled, ortho_state, correction.height_multiplier
+                ))
+            else:
+                debug_log('Entered %s (AimCorrection=%s, h*%.2f).' % (
+                    label, state, correction.height_multiplier
+                ))
 
     def on_disable(self, *args, **kwargs):
         global _active_mode, _active_ctrl, _last_effective_shot_point
@@ -440,7 +421,7 @@ def _install_spg_mode_hooks(mode_cls, mode_key, label, correction):
                 _scan_loop.stop()
             if _hud_controller is not None:
                 _hud_controller.stop()
-            log('Left %s.' % label)
+            debug_log('Left %s.' % label)
 
     def on_get_desired_shot_point(orig, self, *args, **kwargs):
         global _last_shot_log_time, _last_err_log_time, _last_effective_shot_point
@@ -456,14 +437,15 @@ def _install_spg_mode_hooks(mode_cls, mode_key, label, correction):
             )
             _last_effective_shot_point = corrected
 
-            wall_now = time.time()
-            if wall_now - _last_shot_log_time >= 2.0:
-                _last_shot_log_time = wall_now
-                delta_y = corrected.y - orig_point.y
-                target_label = to_unicode(target_info.short_name) if (target_info is not None and not target_info.is_expired(now)) else u'None'
-                log(u'[%s] shotPoint origY=%.2f -> corrY=%.2f (dY=%+.2f), target=%s, manualY=%r, enabled=%s' % (
-                    mode_key, orig_point.y, corrected.y, delta_y, target_label, correction.manual_y, correction.enabled
-                ))
+            if _is_debug_enabled():
+                wall_now = time.time()
+                if wall_now - _last_shot_log_time >= 2.0:
+                    _last_shot_log_time = wall_now
+                    delta_y = corrected.y - orig_point.y
+                    target_label = to_unicode(target_info.short_name) if (target_info is not None and not target_info.is_expired(now)) else u'None'
+                    debug_log(u'[%s] shotPoint origY=%.2f -> corrY=%.2f (dY=%+.2f), target=%s, manualY=%r, enabled=%s' % (
+                        mode_key, orig_point.y, corrected.y, delta_y, target_label, correction.manual_y, correction.enabled
+                    ))
             return corrected
         except Exception:
             wall_now = time.time()
@@ -482,18 +464,21 @@ def _install_aim_mode_hooks(mode_cls, mode_key, label, correction):
 
     def on_enable(self, *args, **kwargs):
         global _active_mode, _active_ctrl
+        if not getattr(self, 'isEnabled', True):
+            return
         _active_mode = mode_key
         _active_ctrl = self
         if _scan_loop is not None:
             _scan_loop.start()
         if _hud_controller is not None:
             _hud_controller.start()
-        log('Entered %s (AimCorrection=%s, target=%s, fixGunMarker=%s).' % (
-            label,
-            'ON' if correction.enabled else 'OFF',
-            correction.target_enabled,
-            correction.fix_gun_marker
-        ))
+        if _is_debug_enabled():
+            debug_log('Entered %s (AimCorrection=%s, target=%s, fixGunMarker=%s).' % (
+                label,
+                'ON' if correction.enabled else 'OFF',
+                correction.target_enabled,
+                correction.fix_gun_marker
+            ))
 
     def on_disable(self, *args, **kwargs):
         global _active_mode, _active_ctrl, _last_effective_shot_point
@@ -506,7 +491,7 @@ def _install_aim_mode_hooks(mode_cls, mode_key, label, correction):
                 _scan_loop.stop()
             if _hud_controller is not None:
                 _hud_controller.stop()
-            log('Left %s.' % label)
+            debug_log('Left %s.' % label)
 
     def on_get_desired_shot_point(orig, self, *args, **kwargs):
         global _last_err_log_time, _last_effective_shot_point
@@ -632,7 +617,7 @@ def _install_game_hooks():
             if edit_hud_sc.match(kb_event) is not None and _hud_controller is not None and _active_mode is not None:
                 edit_on = _hud_controller.toggle_edit_mode()
                 msg = u'SmartSight HUD Редактирование: %s (перетаскивайте панели ЛКМ)' % ('ON' if edit_on else 'OFF')
-                log(msg)
+                debug_log(msg)
                 _notify(msg, color='yellow' if edit_on else 'green', key='ss_hud_edit', battle_only=True)
                 return True
 
@@ -640,7 +625,7 @@ def _install_game_hooks():
                 new_hud_state = _hud_controller.toggle_enabled()
                 save_config(_config, _config_path)
                 msg = u'SmartSight HUD: %s' % ('ON' if new_hud_state else 'OFF')
-                log(msg)
+                debug_log(msg)
                 _notify(msg, color='green' if new_hud_state else 'yellow', key='ss_hud')
                 return True
 
@@ -653,15 +638,15 @@ def _install_game_hooks():
                         corr.unlock_manual_distance()
                     save_config(_config, _config_path)
                     msg = u'SmartSight %s AimCorrection: %s' % (_active_mode.upper(), 'ON' if corr.enabled else 'OFF')
-                    log(msg)
+                    debug_log(msg)
                     _notify(msg, color='green' if corr.enabled else 'red', key='ss_toggle', battle_only=True)
                     return True
 
-                if _active_mode in ('arty', 'only_arty'):
+                if _active_mode in ('arty', 'only_arty', 'assault'):
                     corr = _arty_correction
                     corr.enabled = not corr.enabled
                     _config['arty']['enabled'] = corr.enabled
-                    mode_label = 'ARTY'
+                    mode_label = 'ASSAULT' if _active_mode == 'assault' else 'ARTY'
                 elif _active_mode == 'strategic':
                     corr = _spg_correction
                     corr.enabled = not corr.enabled
@@ -684,7 +669,7 @@ def _install_game_hooks():
                 else:
                     msg = u'SmartSight %s AimCorrection: OFF' % mode_label
                     color = 'red'
-                log(msg)
+                debug_log(msg)
                 _notify(msg, color=color, key='ss_toggle')
                 return True
 
@@ -696,7 +681,7 @@ def _install_game_hooks():
                     section['targetEnabled'] = corr.target_enabled
                     save_config(_config, _config_path)
                 msg = u'SmartSight %s TargetMode: %s' % (_active_mode.upper(), 'ON' if corr.target_enabled else 'OFF')
-                log(msg)
+                debug_log(msg)
                 _notify(msg, color='green' if corr.target_enabled else 'red', key='ss_target_mode', battle_only=True)
                 return True
 
@@ -705,7 +690,7 @@ def _install_game_hooks():
                 _config['targetTracker']['autoScanEnabled'] = _target_scanner.auto_scan_activated
                 save_config(_config, _config_path)
                 msg = u'SmartSight AutoScan: %s' % ('ON' if _target_scanner.auto_scan_activated else 'OFF')
-                log(msg)
+                debug_log(msg)
                 _notify(msg, color='green' if _target_scanner.auto_scan_activated else 'yellow', key='ss_autoscan', battle_only=True)
                 return True
 
@@ -727,7 +712,7 @@ def _install_game_hooks():
                     _config['strategic']['heightMultiplier'] = new_val
                     save_config(_config, _config_path)
                     msg = u'SmartSight: Высота цели x%.2f' % new_val
-                    log(msg)
+                    debug_log(msg)
                     _notify(msg, color='yellow', key='ss_height', battle_only=True)
                     return True
                 if is_inc_hotkey:
@@ -736,21 +721,18 @@ def _install_game_hooks():
                     _config['strategic']['heightMultiplier'] = new_val
                     save_config(_config, _config_path)
                     msg = u'SmartSight: Высота цели x%.2f' % new_val
-                    log(msg)
+                    debug_log(msg)
                     _notify(msg, color='yellow', key='ss_height', battle_only=True)
                     return True
                 if is_manual_target_hotkey:
                     info, scan_evt = _target_scanner.engage_manual_override()
-                    if scan_evt == 'manual_locked' and info is not None:
-                        msg = u'SmartSight: Цель зафиксирована: %s' % to_unicode(info.short_name)
-                        log(msg)
-                        _notify(msg, color='green', key='ss_target', battle_only=True)
-                    elif scan_evt == 'manual_cleared':
-                        msg = u'SmartSight: Цель сброшена'
-                        log(msg)
-                        _notify(msg, color='yellow', key='ss_target', battle_only=True)
-                    elif scan_evt == 'ambiguous':
-                        _notify(u'SmartSight: Несколько целей в рамке', color='yellow', key='ss_target', battle_only=True)
+                    if _is_debug_enabled():
+                        if scan_evt == 'manual_locked' and info is not None:
+                            debug_log(u'Manual target locked: %s (id=%s)' % (to_unicode(info.short_name), info.vehicle_id))
+                        elif scan_evt == 'manual_cleared':
+                            debug_log('Manual target cleared.')
+                        elif scan_evt == 'ambiguous':
+                            debug_log('Manual target lock ambiguous (multiple targets).')
                     return True
                 return False
 
@@ -770,26 +752,17 @@ def _install_game_hooks():
                 if _active_mode in _SPG_MODES:
                     locked_y = active_corr.lock_manual_y(point)
                     if locked_y is not None:
-                        msg = u'SmartSight: Высота зафиксирована (Y=%.1fм)' % locked_y
-                        log(msg)
-                        if _config['notifications'].get('showManualLock', True):
-                            _notify(msg, color='yellow', key='ss_manual', battle_only=True)
+                        debug_log('Manual height locked: Y=%.1fm' % locked_y)
                 elif _active_mode == 'arcade':
                     pos_above = _get_position_above_vehicle(_active_ctrl)
                     locked_dist = active_corr.lock_manual_distance(point, pos_above)
                     if locked_dist is not None:
-                        msg = u'SmartSight: Дистанция зафиксирована (%.1fм)' % locked_dist
-                        log(msg)
-                        if _config['notifications'].get('showManualLock', True):
-                            _notify(msg, color='yellow', key='ss_manual', battle_only=True)
+                        debug_log('Manual distance locked (arcade): %.1fm' % locked_dist)
                 elif _active_mode == 'sniper':
                     _ray, scan_point = _get_scan_ray_and_point(_active_ctrl)
                     locked_dist = active_corr.lock_manual_distance(point, scan_point)
                     if locked_dist is not None:
-                        msg = u'SmartSight: Дистанция зафиксирована (%.1fм)' % locked_dist
-                        log(msg)
-                        if _config['notifications'].get('showManualLock', True):
-                            _notify(msg, color='yellow', key='ss_manual', battle_only=True)
+                        debug_log('Manual distance locked (sniper): %.1fm' % locked_dist)
                 # Do NOT swallow KEY_LALT so native game alt-markers remain active.
 
         elif not kb_event.is_down:
@@ -798,15 +771,9 @@ def _install_game_hooks():
                 spg_unlocked = _spg_correction.unlock_manual_y() or _arty_correction.unlock_manual_y()
                 aim_unlocked = _arcade_correction.unlock_manual_distance() or _sniper_correction.unlock_manual_distance()
                 if spg_unlocked:
-                    msg = u'SmartSight: Высота разблокирована'
-                    log(msg)
-                    if _active_mode is not None and _config['notifications'].get('showManualLock', True):
-                        _notify(msg, color='green', key='ss_manual', battle_only=True)
+                    debug_log('Manual height unlocked.')
                 elif aim_unlocked:
-                    msg = u'SmartSight: Дистанция разблокирована'
-                    log(msg)
-                    if _active_mode is not None and _config['notifications'].get('showManualLock', True):
-                        _notify(msg, color='green', key='ss_manual', battle_only=True)
+                    debug_log('Manual distance unlocked.')
 
         return orig(event)
 
@@ -823,11 +790,12 @@ def _install_game_hooks():
         _target_scanner.clear()
 
     def on_aih_after_start(self, *args, **kwargs):
-        log('Battle started: ctrlMode=%r, isSPG=%r, activeMode=%r' % (
-            getattr(self, 'ctrlModeName', None),
-            getattr(self, 'isSPG', None),
-            _active_mode
-        ))
+        if _is_debug_enabled():
+            debug_log('Battle started: ctrlMode=%r, isSPG=%r, activeMode=%r' % (
+                getattr(self, 'ctrlModeName', None),
+                getattr(self, 'isSPG', None),
+                _active_mode
+            ))
 
     def on_aih_stop(self):
         global _active_mode, _active_ctrl, _last_effective_shot_point
@@ -843,9 +811,7 @@ def _install_game_hooks():
 
     def on_vehicle_death(self, isDeadStarted=False):
         if _target_scanner.on_vehicle_death(self.id):
-            log('Target destroyed (id=%s), lock cleared.' % self.id)
-            if _active_mode is not None and _config['notifications'].get('showTargetLock', True):
-                _notify(u'SmartSight: Цель уничтожена (сброс)', color='yellow', key='ss_target', battle_only=True)
+            debug_log('Target destroyed (id=%s), lock cleared.' % self.id)
 
     _hooks.hook_around(game, 'handleKeyEvent', on_game_key_event)
     _hooks.hook_around(game, 'handleMouseEvent', on_game_mouse_event)
@@ -860,6 +826,8 @@ def _install_game_hooks():
         _install_spg_mode_hooks(control_modes.ArtyControlMode, 'arty', 'ArtyControlMode', _arty_correction)
     if hasattr(control_modes, 'OnlyArtyControlMode'):
         _install_spg_mode_hooks(control_modes.OnlyArtyControlMode, 'only_arty', 'OnlyArtyControlMode', _arty_correction)
+    if hasattr(control_modes, 'AssaultControlMode'):
+        _install_spg_mode_hooks(control_modes.AssaultControlMode, 'assault', 'AssaultControlMode', _arty_correction)
 
     if _advanced_arty is not None:
         _advanced_arty.install()
@@ -871,14 +839,15 @@ def _install_game_hooks():
     else:
         log('Warning: Vehicle._Vehicle__onVehicleDeath not found; relying on alive/expiry checks.')
 
-    log('Hooks installed (%d). Config: %s | Modes: ARCADE=%r, SNIPER=%r, STRATEGIC=%r, ARTY=%r' % (
-        _hooks.count,
-        _config_path,
-        aih_constants.CTRL_MODE_NAME.ARCADE,
-        aih_constants.CTRL_MODE_NAME.SNIPER,
-        aih_constants.CTRL_MODE_NAME.STRATEGIC,
-        aih_constants.CTRL_MODE_NAME.ARTY
-    ))
+    if _is_debug_enabled():
+        debug_log('Hooks installed (%d). Config: %s | Modes: ARCADE=%r, SNIPER=%r, STRATEGIC=%r, ARTY=%r' % (
+            _hooks.count,
+            _config_path,
+            aih_constants.CTRL_MODE_NAME.ARCADE,
+            aih_constants.CTRL_MODE_NAME.SNIPER,
+            aih_constants.CTRL_MODE_NAME.STRATEGIC,
+            aih_constants.CTRL_MODE_NAME.ARTY
+        ))
 
 
 def init():
@@ -888,7 +857,7 @@ def init():
     from smart_sight import __version__
     _init_components_from_config()
     _initialized = True
-    log('Loaded Smart Sight v%s. Keys: %s' % (__version__, _config['hotkeys']))
+    debug_log('Loaded Smart Sight v%s. Keys: %s' % (__version__, _config['hotkeys']))
     _install_game_hooks()
 
 
@@ -908,4 +877,4 @@ def fini():
         _target_scanner.clear()
     _hooks.unhook_all()
     _initialized = False
-    log('Finalized and unhooked all handlers.')
+    debug_log('Finalized and unhooked all handlers.')
