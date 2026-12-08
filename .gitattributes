@@ -1,0 +1,13 @@
+# All text files in repository should have their line endings normalized
+* text=auto
+
+# Explicit text formats
+*.md text
+*.py text
+*.cfg text
+*.xml text
+*.json text
+*.txt text
+
+# Binary formats
+*.png binary
