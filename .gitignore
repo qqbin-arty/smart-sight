@@ -1,0 +1,16 @@
+# Python bytecode and caches
+*.pyc
+*.pyo
+__pycache__/
+
+# Local environment overrides (never commit)
+.env
+
+# Build and dev artifacts
+output/
+.client_scripts/
+tmp/
+.venv/
+
+# OS / editor noise
+.DS_Store

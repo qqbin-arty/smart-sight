@@ -1,0 +1,13 @@
+scripts/client/gui/mods/__init__.pyc
+scripts/client/aih_constants.pyc
+scripts/client/AvatarInputHandler/__init__.pyc
+scripts/client/AvatarInputHandler/control_modes.pyc
+scripts/client/AvatarInputHandler/DynamicCameras/StrategicCamera.pyc
+scripts/client/AvatarInputHandler/DynamicCameras/ArtyCamera.pyc
+scripts/client/AvatarInputHandler/DynamicCameras/OnlyArtyCamera.pyc
+scripts/client/VehicleGunRotator.pyc
+scripts/client/ProjectileMover.pyc
+scripts/client/Avatar.pyc
+scripts/client/AvatarInputHandler/AimingSystems/__init__.pyc
+scripts/client/AvatarInputHandler/cameras.pyc
+scripts/common/projectile_trajectory.pyc
