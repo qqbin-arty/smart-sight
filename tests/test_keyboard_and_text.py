@@ -57,6 +57,21 @@ class KeyboardAndTextTestCase(unittest.TestCase):
         )
         self.assertEqual(ev_both.modifiers, _MockKeys.MODIFIER_ALT)
 
+        # Right Alt (KEY_RALT) strips its own MODIFIER_ALT and matches single-key hold shortcut
+        raw_ralt_down = _RawBwEvent(_MockKeys.KEY_RALT, modifiers=_MockKeys.MODIFIER_ALT, down=True)
+        raw_ralt_up = _RawBwEvent(_MockKeys.KEY_RALT, modifiers=0, down=False)
+        ev_ralt_down = KeyEvent.from_bigworld(raw_ralt_down, keys_mod=_MockKeys, is_key_down_fn=lambda k: False)
+        ev_ralt_up = KeyEvent.from_bigworld(raw_ralt_up, keys_mod=_MockKeys, is_key_down_fn=lambda k: False)
+        self.assertEqual(ev_ralt_down.key, _MockKeys.KEY_RALT)
+        self.assertEqual(ev_ralt_down.modifiers, 0)
+        sc_ralt = Shortcut('KEY_RALT', switch=False, keys_mod=_MockKeys)
+        h_ralt_down = sc_ralt.match(ev_ralt_down)
+        h_ralt_up = sc_ralt.match(ev_ralt_up)
+        self.assertIsNotNone(h_ralt_down)
+        self.assertTrue(h_ralt_down.pushed)
+        self.assertIsNotNone(h_ralt_up)
+        self.assertFalse(h_ralt_up.pushed)
+
     def test_shortcut_single_combo_hold_switch_and_fallback(self):
         sc_hold = Shortcut('KEY_LALT', switch=False, keys_mod=_MockKeys)
         ev_down = KeyEvent(_MockKeys.KEY_LALT, modifiers=0, is_down=True)

@@ -346,43 +346,51 @@ def _init_components_from_config():
     )
 
 
-def _reload_modules():
-    """Reload smart_sight submodules without restarting the game client."""
-    names = [
-        name for name in sys.modules.keys()
-        if (name == 'smart_sight' or name.startswith('smart_sight.')) and name != 'smart_sight.core.loader'
-    ]
-    names.sort(key=lambda n: n.count('.'), reverse=True)
-    vfs_skipped = False
-    for name in names:
-        mod = sys.modules.get(name)
-        if mod is None:
-            continue
-        try:
-            reload(mod)
-        except ImportError:
-            vfs_skipped = True
-    return vfs_skipped
+def _purge_smart_sight_modules():
+    """Remove smart_sight modules from sys.modules and return a snapshot for rollback."""
+    snapshot = {}
+    for name in list(sys.modules.keys()):
+        if name == 'smart_sight' or name.startswith('smart_sight.'):
+            snapshot[name] = sys.modules.pop(name)
+    return snapshot
+
+
+def _restore_smart_sight_modules(snapshot):
+    """Restore previously loaded smart_sight modules into sys.modules."""
+    for name in list(sys.modules.keys()):
+        if name == 'smart_sight' or name.startswith('smart_sight.'):
+            sys.modules.pop(name, None)
+    sys.modules.update(snapshot)
 
 
 def reload_mod():
     debug_log('Hot-reload triggered...')
+    prev_modules = None
     try:
         fini()
-        vfs_skipped = _reload_modules()
-        import smart_sight.core.loader as loader_mod
-        try:
-            reload(loader_mod)
-        except ImportError:
-            vfs_skipped = True
+        prev_modules = _purge_smart_sight_modules()
+        loader_mod = __import__('smart_sight.core.loader', {}, {}, ['init'], 0)
         loader_mod.init()
-        if vfs_skipped:
-            loader_mod.debug_log('Reloaded config and hooks from package archive (.mtmod).')
-        else:
-            loader_mod.debug_log('Hot-reload completed successfully.')
+        loader_mod.debug_log('Hot-reload completed successfully.')
         loader_mod._notify('SmartSight: Hot-reload OK', color='yellow', key='ss_reload')
+        return True
     except Exception:
         log('Hot-reload failed:\n%s' % traceback.format_exc())
+        if prev_modules:
+            try:
+                failed_loader = sys.modules.get('smart_sight.core.loader')
+                if failed_loader is not None and failed_loader is not prev_modules.get('smart_sight.core.loader'):
+                    try:
+                        failed_loader.fini()
+                    except Exception:
+                        pass
+                _restore_smart_sight_modules(prev_modules)
+                init()
+                log('Restored previous SmartSight instance after failed hot-reload.')
+                _notify('SmartSight: Hot-reload FAILED (restored)', color='red', key='ss_reload')
+            except Exception:
+                log('Failed to restore previous SmartSight instance:\n%s' % traceback.format_exc())
+        return False
 
 
 def _install_spg_mode_hooks(mode_cls, mode_key, label, correction):
@@ -767,7 +775,11 @@ def _install_game_hooks():
 
         elif not kb_event.is_down:
             manual_handle = manual_sc.match(kb_event)
-            if manual_handle is not None and not manual_handle.pushed:
+            manual_released = (
+                (manual_handle is not None and not manual_handle.pushed)
+                or (manual_sc.is_bound and kb_event.key == manual_sc.key)
+            )
+            if manual_released:
                 spg_unlocked = _spg_correction.unlock_manual_y() or _arty_correction.unlock_manual_y()
                 aim_unlocked = _arcade_correction.unlock_manual_distance() or _sniper_correction.unlock_manual_distance()
                 if spg_unlocked:
@@ -850,15 +862,66 @@ def _install_game_hooks():
         ))
 
 
+def _sync_active_battle_mode():
+    """Restore active battle control mode after mid-battle hot-reload."""
+    global _active_mode, _active_ctrl
+    try:
+        import BigWorld
+        import AvatarInputHandler.control_modes as control_modes
+    except ImportError:
+        return False
+
+    player = BigWorld.player()
+    aih = getattr(player, 'inputHandler', None) if player is not None else None
+    if aih is None or not getattr(aih, 'isStarted', False):
+        return False
+
+    ctrl = getattr(aih, 'ctrl', None)
+    if ctrl is None or not getattr(ctrl, 'isEnabled', True):
+        return False
+
+    mode_pairs = (
+        ('OnlyArtyControlMode', 'only_arty'),
+        ('AssaultControlMode', 'assault'),
+        ('ArtyControlMode', 'arty'),
+        ('StrategicControlMode', 'strategic'),
+        ('SniperControlMode', 'sniper'),
+        ('ArcadeControlMode', 'arcade'),
+    )
+    detected_mode = None
+    for cls_name, mode_key in mode_pairs:
+        mode_cls = getattr(control_modes, cls_name, None)
+        if mode_cls is not None and isinstance(ctrl, mode_cls):
+            detected_mode = mode_key
+            break
+
+    if detected_mode is None:
+        return False
+
+    _active_mode = detected_mode
+    _active_ctrl = ctrl
+    if _scan_loop is not None:
+        _scan_loop.start()
+    if _hud_controller is not None:
+        _hud_controller.start()
+    debug_log('Restored active battle mode: %s' % detected_mode)
+    return True
+
+
 def init():
     global _initialized
     if _initialized:
         return
     from smart_sight import __version__
     _init_components_from_config()
+    try:
+        _install_game_hooks()
+    except Exception:
+        _hooks.unhook_all()
+        raise
     _initialized = True
     debug_log('Loaded Smart Sight v%s. Keys: %s' % (__version__, _config['hotkeys']))
-    _install_game_hooks()
+    _sync_active_battle_mode()
 
 
 def fini():
