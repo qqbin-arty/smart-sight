@@ -9,7 +9,7 @@ def _resolve_anchor(anchor_enum, name, default_name='LEFT'):
 
 
 def parse_rgba_color(value, default=(255, 255, 255, 235), alpha_override=None):
-    """Parse RGBA color from '#RRGGBB', '#RRGGBBAA', '#RGB', or [R, G, B(, A)]."""
+    """Parse RGBA color from '#RRGGBB', '#RRGGBBAA', '#RGB', 'transparent'/'none', or [R, G, B(, A)]."""
     def _clamp(ch):
         v = int(ch)
         if v < 0:
@@ -21,6 +21,8 @@ def parse_rgba_color(value, default=(255, 255, 255, 235), alpha_override=None):
     rgba = None
     if isinstance(value, basestring):
         s = value.strip()
+        if s.lower() in ('', 'none', 'transparent'):
+            return (0, 0, 0, 0)
         if s.startswith('#'):
             s = s[1:]
         try:
@@ -98,31 +100,37 @@ class HudTextPanel(object):
         self._gui = GUI
         return self._gui
 
+    def _create_bg_node(self, GUI):
+        if self._bg_node is not None or not hasattr(GUI, 'Simple'):
+            return self._bg_node
+        bg = GUI.Simple('system/maps/col_white.dds')
+        if hasattr(GUI.Simple, 'eMaterialFX'):
+            bg.materialFX = GUI.Simple.eMaterialFX.BLEND
+        if hasattr(GUI.Simple, 'ePositionMode'):
+            bg.horizontalPositionMode = GUI.Simple.ePositionMode.CLIP
+            bg.verticalPositionMode = GUI.Simple.ePositionMode.CLIP
+        if hasattr(GUI.Simple, 'eSizeMode'):
+            bg.widthMode = GUI.Simple.eSizeMode.CLIP
+            bg.heightMode = GUI.Simple.eSizeMode.CLIP
+        if hasattr(GUI.Simple, 'eHAnchor'):
+            bg.horizontalAnchor = _resolve_anchor(GUI.Simple.eHAnchor, self._h_anchor_name, 'LEFT')
+        if hasattr(GUI.Simple, 'eVAnchor'):
+            bg.verticalAnchor = _resolve_anchor(GUI.Simple.eVAnchor, self._v_anchor_name, 'TOP')
+        bg.colour = self._background_color
+        bg.position = (self._position[0], self._position[1], 0.72)
+        bg.size = (0.01, 0.01)
+        bg.visible = False
+        GUI.addRoot(bg)
+        self._bg_node = bg
+        return bg
+
     def _ensure_nodes(self):
         if self._destroyed or self._text_node is not None:
             return
         GUI = self._get_gui()
 
-        if self._background_color[3] > 0 and hasattr(GUI, 'Simple'):
-            bg = GUI.Simple('system/maps/col_white.dds')
-            if hasattr(GUI.Simple, 'eMaterialFX'):
-                bg.materialFX = GUI.Simple.eMaterialFX.BLEND
-            if hasattr(GUI.Simple, 'ePositionMode'):
-                bg.horizontalPositionMode = GUI.Simple.ePositionMode.CLIP
-                bg.verticalPositionMode = GUI.Simple.ePositionMode.CLIP
-            if hasattr(GUI.Simple, 'eSizeMode'):
-                bg.widthMode = GUI.Simple.eSizeMode.CLIP
-                bg.heightMode = GUI.Simple.eSizeMode.CLIP
-            if hasattr(GUI.Simple, 'eHAnchor'):
-                bg.horizontalAnchor = _resolve_anchor(GUI.Simple.eHAnchor, self._h_anchor_name, 'LEFT')
-            if hasattr(GUI.Simple, 'eVAnchor'):
-                bg.verticalAnchor = _resolve_anchor(GUI.Simple.eVAnchor, self._v_anchor_name, 'TOP')
-            bg.colour = self._background_color
-            bg.position = (self._position[0], self._position[1], 0.72)
-            bg.size = (0.01, 0.01)
-            bg.visible = False
-            GUI.addRoot(bg)
-            self._bg_node = bg
+        if self._background_color[3] > 0:
+            self._create_bg_node(GUI)
 
         text_node = GUI.Text('')
         text_node.font = self._font
@@ -221,8 +229,18 @@ class HudTextPanel(object):
         new_bg = parse_rgba_color(color, default=self._background_color)
         if new_bg != self._background_color:
             self._background_color = new_bg
-            if self._bg_node is not None:
+            if new_bg[3] > 0:
+                if self._bg_node is None and self._text_node is not None:
+                    self._create_bg_node(self._get_gui())
+                    self._last_bg_state = None
+                    if self._last_text is not None:
+                        self._update_backdrop_geometry(self._last_text)
+                if self._bg_node is not None:
+                    self._bg_node.colour = new_bg
+                    self._bg_node.visible = self._visible
+            elif self._bg_node is not None:
                 self._bg_node.colour = new_bg
+                self._bg_node.visible = False
 
     def set_layout(self, position=None, color=None, font=None, background_color=None):
         if self._destroyed:
@@ -280,7 +298,7 @@ class HudTextPanel(object):
         if self._text_node is not None:
             self._text_node.visible = flag
         if self._bg_node is not None:
-            self._bg_node.visible = flag
+            self._bg_node.visible = flag and self._background_color[3] > 0
 
     @property
     def is_visible(self):

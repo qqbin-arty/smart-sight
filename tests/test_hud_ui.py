@@ -214,6 +214,54 @@ class HudUiTestCase(unittest.TestCase):
         self.assertEqual(parse_rgba_color([10, 20, 30]), (10, 20, 30, 255))
         self.assertEqual(parse_rgba_color([10, 20, 30, 300]), (10, 20, 30, 255))
         self.assertEqual(parse_rgba_color('invalid', default=(1, 2, 3, 4)), (1, 2, 3, 4))
+        self.assertEqual(parse_rgba_color('transparent', alpha_override=120), (0, 0, 0, 0))
+        self.assertEqual(parse_rgba_color('none', alpha_override=120), (0, 0, 0, 0))
+        self.assertEqual(parse_rgba_color('', alpha_override=120), (0, 0, 0, 0))
+
+        # Global gui.backgroundAlpha=0 makes all panels transparent by default (panel values are None)
+        gui_trans = _MockGUI()
+        trans_panels = {}
+
+        def trans_factory(**kw):
+            p = HudTextPanel(gui_mod=gui_trans, **kw)
+            trans_panels[len(trans_panels)] = p
+            return p
+
+        import copy
+        trans_cfg = copy.deepcopy(DEFAULT_CONFIG['gui'])
+        trans_cfg['backgroundAlpha'] = 0
+        trans_cfg['panels']['target']['backgroundColor'] = '#101820AA'
+        trans_ctrl = BattleHudController(
+            config=trans_cfg,
+            mode_provider=lambda: 'arcade',
+            aiming_info=AimingInfo(
+                aiming_info_fn=lambda: (0.32, 99.0, 2.0, 1.0, 2.0),
+                ballistics_info_fn=lambda: (300.0, 0.5, -0.01, 0.02),
+                time_fn=lambda: 100.0
+            ),
+            target_provider=lambda: None,
+            correction_provider=lambda: None,
+            panel_factory=trans_factory,
+            time_fn=lambda: 100.0,
+            register_fn=lambda d, fn: 1,
+            cancel_fn=lambda cid: None
+        )
+        trans_ctrl.update_once()
+        # aiming inherits gui.backgroundAlpha=0 -> no backdrop node created
+        self.assertEqual(trans_panels[0]._background_color[3], 0)
+        self.assertIsNone(trans_panels[0]._bg_node)
+        # target explicitly set #101820AA -> keeps alpha 0xAA
+        self.assertEqual(trans_panels[1]._background_color, (16, 24, 32, 170))
+        # correction inherits gui.backgroundAlpha=0
+        self.assertEqual(trans_panels[2]._background_color[3], 0)
+
+        # Edit mode temporarily highlights transparent panels, then hides backdrop again on exit
+        self.assertTrue(trans_ctrl.toggle_edit_mode())
+        self.assertIsNotNone(trans_panels[0]._bg_node)
+        self.assertTrue(trans_panels[0]._bg_node.visible)
+        self.assertFalse(trans_ctrl.toggle_edit_mode())
+        self.assertFalse(trans_panels[0]._bg_node.visible)
+        trans_ctrl.destroy()
 
         gui_mod = _MockGUI()
         created_panels = []

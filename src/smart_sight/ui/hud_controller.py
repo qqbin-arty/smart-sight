@@ -49,8 +49,12 @@ class BattleHudController(object):
         self._drag_offset = (0.0, 0.0)
 
         font = self._cfg.get('font', 'verdana_small.font')
-        global_bg_alpha = self._cfg.get('backgroundAlpha', 120)
-        global_bg_color = self._cfg.get('backgroundColor', [12, 16, 22])
+        global_bg_alpha = self._cfg.get('backgroundAlpha')
+        if global_bg_alpha is None:
+            global_bg_alpha = 120
+        global_bg_color = self._cfg.get('backgroundColor')
+        if global_bg_color is None:
+            global_bg_color = [12, 16, 22]
         panels_cfg = self._cfg.get('panels', {})
         factory = panel_factory or (lambda **kw: HudTextPanel(**kw))
 
@@ -58,9 +62,24 @@ class BattleHudController(object):
         self._panel_bg_colors = {}
         for key in ('aiming', 'target', 'correction'):
             pcfg = panels_cfg.get(key, {})
-            bg_alpha = pcfg.get('backgroundAlpha', global_bg_alpha)
-            bg_raw = pcfg.get('backgroundColor', global_bg_color)
-            alpha_override = bg_alpha if (isinstance(bg_raw, basestring) and len(bg_raw.lstrip('#')) <= 6) or (isinstance(bg_raw, (list, tuple)) and len(bg_raw) == 3) else None
+            panel_alpha = pcfg.get('backgroundAlpha')
+            panel_color = pcfg.get('backgroundColor')
+            bg_alpha = global_bg_alpha if panel_alpha is None else panel_alpha
+            bg_raw = global_bg_color if panel_color is None else panel_color
+            is_transparent_kw = (
+                isinstance(bg_raw, basestring)
+                and bg_raw.strip().lower() in ('', 'none', 'transparent')
+            )
+            has_explicit_alpha = (
+                (isinstance(bg_raw, basestring) and len(bg_raw.strip().lstrip('#')) == 8)
+                or (isinstance(bg_raw, (list, tuple)) and len(bg_raw) >= 4)
+            )
+            if is_transparent_kw:
+                alpha_override = None
+            elif not has_explicit_alpha or panel_alpha is not None:
+                alpha_override = bg_alpha
+            else:
+                alpha_override = None
             bg_rgba = parse_rgba_color(bg_raw, default=(12, 16, 22, bg_alpha), alpha_override=alpha_override)
             self._panel_bg_colors[key] = bg_rgba
             self._panels[key] = factory(

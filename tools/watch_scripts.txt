@@ -17,6 +17,7 @@ scripts/client/AvatarInputHandler/AimingSystems/__init__.pyc
 scripts/client/AvatarInputHandler/cameras.pyc
 scripts/client/gui/Scaleform/daapi/view/battle/shared/messages/fading_messages.pyc
 scripts/client/gui/SystemMessages.pyc
+scripts/client/gui/battle_control/matrix_factory.pyc
 scripts/client/vehicle_systems/tankStructure.pyc
 scripts/common/constants.pyc
 scripts/common/projectile_trajectory.pyc

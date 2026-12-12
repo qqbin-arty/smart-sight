@@ -102,9 +102,10 @@
 
 Во всех цветовых параметрах поддерживаются:
 - **RGBA-массив:** `[R, G, B, A]` или `[R, G, B]` (значения `0..255`), например `[120, 245, 185, 235]`;
-- **Hex-строка:** `"#RRGGBB"`, `"#RRGGBBAA"` или `"#RGB"`, например `"#0C1016"` или `"#78F5B9EB"`.
+- **Hex-строка:** `"#RRGGBB"`, `"#RRGGBBAA"` или `"#RGB"`, например `"#0C1016"` или `"#78F5B9EB"`;
+- **Прозрачный фон:** `"transparent"`, `"none"`, `""` или `backgroundAlpha: 0`.
 
-Если у цвета указаны только 3 канала (`#RRGGBB` или `[R, G, B]`), для фона подставляется значение `backgroundAlpha`.
+Если у цвета указаны только 3 канала (`#RRGGBB` или `[R, G, B]`), для фона подставляется значение `backgroundAlpha`. По умолчанию у каждой панели `backgroundColor` и `backgroundAlpha` равны `null` (наследуют общие `gui.backgroundColor` и `gui.backgroundAlpha`), поэтому достаточно поменять `gui.backgroundAlpha: 0` один раз, чтобы убрать фон у всех панелей сразу.
 
 ### Координаты и перетаскивание мышкой в бою
 
@@ -141,8 +142,8 @@
 | `enabled` | Включить/выключить конкретную панель |
 | `horizontalAnchor` | Горизонтальное выравнивание: `"LEFT"`, `"CENTER"`, `"RIGHT"` |
 | `verticalAnchor` | Вертикальное выравнивание: `"TOP"`, `"CENTER"`, `"BOTTOM"` |
-| `backgroundColor` | Цвет подложки конкретной панели (переопределяет `gui.backgroundColor`) |
-| `backgroundAlpha` | Прозрачность подложки конкретной панели (`0..255`) |
+| `backgroundColor` | Цвет подложки конкретной панели (`null` — наследует `gui.backgroundColor`; `"transparent"` — без фона) |
+| `backgroundAlpha` | Прозрачность подложки конкретной панели (`0..255`, `null` — наследует `gui.backgroundAlpha`) |
 | `defaultPosition` | Позиция `[x, y]` по умолчанию |
 | `defaultColor` | Цвет текста по умолчанию |
 | `positions` | Словарь координат `[x, y]` по режимам (`arcade`, `sniper`, `strategic`, `arty`) |
@@ -234,7 +235,6 @@
     "backgroundAlpha": 0,
     "panels": {
       "aiming": {
-        "backgroundAlpha": 0,
         "colors": {
           "arcade": "#7CFFCB",
           "sniper": "#66D9FF",
@@ -246,9 +246,6 @@
         "colorInsight": "#FF5533",
         "colorLost": "#FFAA33",
         "colorManual": "#55DDFF"
-      },
-      "correction": {
-        "backgroundAlpha": 0
       }
     }
   }

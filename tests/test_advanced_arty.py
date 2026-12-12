@@ -17,6 +17,7 @@ from smart_sight.core.hooks import HookManager
 from smart_sight.plugins.advanced_arty import (
     AdvancedArtyPlugin,
     compute_instant_camera_state,
+    compute_orthogonal_distance_rate,
     compute_orthogonal_fov_multiplier,
 )
 
@@ -207,6 +208,91 @@ class AdvancedArtyTestCase(unittest.TestCase):
         cam._makeCfg()
         self.assertEqual(cam._cfg['interpolationSpeed'], 5.0)
         self.assertTrue(cam._ArtyCamera__choosePitchLevel(_Vec3()))
+
+    def test_orthogonal_minimap_matrix_scaling_and_zoom(self):
+        class _FakeMatrix(object):
+            def __init__(self):
+                self.scale = (1.0, 1.0, 1.0)
+
+            def setIdentity(self):
+                self.scale = (1.0, 1.0, 1.0)
+
+            def setScale(self, v):
+                self.scale = (v.x, v.y, v.z) if hasattr(v, 'x') else tuple(v)
+
+        class _FakeMatrixProduct(object):
+            def __init__(self):
+                self.a = None
+                self.b = None
+
+        class _FakeMath(object):
+            Matrix = _FakeMatrix
+            MatrixProduct = _FakeMatrixProduct
+            Vector3 = _Vec3
+
+        class _FakeStrategicCam(object):
+            pass
+
+        active_cam = [_MockArtyCamera()]
+
+        class _FakeCtrl(object):
+            @property
+            def camera(self):
+                return active_cam[0]
+
+        class _FakeAih(object):
+            ctrl = _FakeCtrl()
+
+        class _FakePlayer(object):
+            inputHandler = _FakeAih()
+
+        orig_sentinel = object()
+
+        class _FakeMatrixFactory(object):
+            @staticmethod
+            def makeStrategicCameraMatrix():
+                return orig_sentinel
+
+        cfg = copy.deepcopy(DEFAULT_CONFIG['plugins']['advancedArty'])
+        plugin = AdvancedArtyPlugin(
+            cfg,
+            self.hooks,
+            fov_getter=lambda: self.fov,
+            math_mod=_FakeMath,
+            player_getter=lambda: _FakePlayer()
+        )
+        plugin.install(arty_camera_cls=_MockArtyCamera, matrix_factory_mod=_FakeMatrixFactory)
+        self.assertEqual(self.hooks.count, 8)
+
+        # ArtyCamera active -> minimap matrix wrapped in MatrixProduct(scale, orig)
+        mp = _FakeMatrixFactory.makeStrategicCameraMatrix()
+        self.assertIsInstance(mp, _FakeMatrixProduct)
+        self.assertIs(mp.b, orig_sentinel)
+
+        # Zooming out (desired=60m, actual=500m) -> scale = 0.12
+        cam = active_cam[0]
+        cam._ArtyCamera__desiredCamDist = 60.0
+        cam._ArtyCamera__camDist = 500.0
+        cam._ArtyCamera__cameraUpdate()
+        self.assertAlmostEqual(mp.a.scale[0], 60.0 / 500.0, places=5)
+        self.assertAlmostEqual(cam._cfg['camDist'], 60.0, places=5)
+
+        # Zooming in (desired=15m, actual=500m) -> minimap reticle shrinks to 0.03
+        cam._ArtyCamera__desiredCamDist = 15.0
+        cam._ArtyCamera__cameraUpdate()
+        self.assertAlmostEqual(mp.a.scale[0], 15.0 / 500.0, places=5)
+
+        # Toggling orthogonal view OFF resets minimap scale back to 1.0
+        self.assertFalse(plugin.toggle_orthogonal_view())
+        self.assertEqual(mp.a.scale, (1.0, 1.0, 1.0))
+
+        # StrategicCamera (top-down Shift mode) is never wrapped
+        active_cam[0] = _FakeStrategicCam()
+        self.assertIs(_FakeMatrixFactory.makeStrategicCameraMatrix(), orig_sentinel)
+
+        # Distance rate guard checks
+        self.assertAlmostEqual(compute_orthogonal_distance_rate(2.0, 500.0), 0.004, places=5)
+        self.assertEqual(compute_orthogonal_distance_rate(0.0, 500.0), 1.0)
 
 
 if __name__ == '__main__':
